@@ -2546,7 +2546,8 @@ def build_workshop_bundle(
     ):
         raise BootstrapError("unexpected workshop reservation or grant")
     withdrawn = by_domain[next(iter(reserved))]
-    if WORKSHOP_REPO in withdrawn.values():
+    reserved_ids = {withdrawn[key] for key in ("repo", "tenantId", "draftId")}
+    if reserved_ids.intersection(entry["repo"] for entry in registry["drafts"]):
         raise BootstrapError("workshop would reuse a withdrawn identity")
 
     # Project only for the strict bijection check. The append-only input never

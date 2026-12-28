@@ -77,6 +77,11 @@ class WorkshopTests(unittest.TestCase):
             reg["drafts"].append({"domain": self.reserved["domain"], "repo": self.reserved["repo"]})
             with self.assertRaises(b.BootstrapError):
                 self.build(self.initial, registry=reg)
+            reg["drafts"][-1]["domain"] = "different.example"
+            with self.assertRaises(b.BootstrapError):
+                self.build(self.initial, registry=reg)
+            reg["drafts"][-1]["repo"] = "draft-different-example"
+            self.assertEqual(self.build(self.initial, registry=reg)[2], "add")
 
     def test_even_pinned_invalid_state_fails_closed(self):
         for pair in [self.pair(self.scopes, []), self.pair(self.scopes, self.rules * 2),
