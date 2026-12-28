@@ -178,6 +178,22 @@ An exact existing target produces a true no-op: neither object is written and no
 
 This tool is outside the Lambda artifact. Release its source through a feature-to-dev PR with successful CI and reviewed changes, then execute the reviewed merged SHA locally. Do not promote the authoring service to `test` merely to run this operator when the current production evidence gate can already be satisfied, because that push starts a service deployment. If production apply lacks a valid current attempt-1 `Deploy Test` push run and retained artifact, it remains blocked; the only supported recovery is a separately reviewed exact `dev -> test` promotion through the normal protected workflow, followed by a successful attempt-1 authoring run and a later signed draft canary dispatch. Before that merge, inspect only the presence/empty state of the repository-level `AUTHORING_TEST_PROMOTION_SELECTION_JSON` variable without printing its value. It must be absent or empty: an exact nonempty THN selector intentionally takes the source-only path and creates no deploy artifact, while a stale nonempty selector fails the first attempt. Remove a stale selector through the approved GitHub variable operation, verify the absent/empty state again, and only then merge the protected promotion. Do not restore a stale selector; a future THN source-only promotion must set a newly reviewed exact selector and clear it after use. Never bypass or weaken the evidence gate. Draft content still follows its own protected `dev -> test` promotion after the isolated grant and integration gates are verified.
 
+#### Workshop TEST registration after a deliberate withdrawal
+
+The isolated TEST selector for `taller-piloto.zoolandingpage.com.mx` preserves the
+reservation left by the reviewed November withdrawal. Its previous permission
+must remain absent. The operator accepts only the two reviewed pairs of
+complete object fingerprints for this one test-only repository. It projects
+active scopes in memory for the existing one-to-one validation, preserves the
+full append-only scope history in the proposed payload and checks the entire
+output pair. A partial write, altered inventory, retired identity in the
+registry, different role or unrelated grant must stop the operation.
+
+Use the normal isolated plan and conditional apply procedure above. Re-run the
+plan and require `noop` with unchanged versions. This path does not support
+production, recreate a retired permission or relax global restore validation.
+The actual scope and authorization objects never belong in the repository.
+
 #### Audiovisual production scope-only recovery
 
 Use the reviewed operator source for the interrupted production onboarding of

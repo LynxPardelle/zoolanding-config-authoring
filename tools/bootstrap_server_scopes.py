@@ -2498,6 +2498,82 @@ def build_isolated_bundle(
     return proposed_scope, proposed_authz, "add"
 
 
+# A deliberate 2026-11-19 withdrawal left a reservation in TEST. Its identity
+# stays private. Pin both complete input and output objects as a pair, so no
+# other inventory or missing grant can enter this single onboarding path.
+WORKSHOP_DOMAIN = "taller-piloto.zoolandingpage.com.mx"
+WORKSHOP_REPO = "draft-taller-piloto-zoolandingpage-com-mx"
+WORKSHOP_BEFORE = "9b8aef83919544091bdddced3a34e7f6aecb25df1e4e067c98303270c748b61f"
+WORKSHOP_AFTER = "055c8602dbe08ba9820ad612737cb47d6ae0738dc64df2b727d0571a875bbe76"
+
+
+def _workshop_pair(scope_bytes: bytes, authz_bytes: bytes) -> str:
+    return sha256_hex((sha256_hex(scope_bytes) + ":" + sha256_hex(authz_bytes)).encode("ascii"))
+
+
+def build_workshop_bundle(
+    *, registry: dict[str, Any], scope_bytes: bytes, authz_bytes: bytes,
+    target_scope: dict[str, str], target_binding: dict[str, str],
+    expected_owner: str, environment: str,
+) -> tuple[bytes, bytes, str]:
+    """Add only the test workshop while keeping the withdrawn scope reserved."""
+    entries = [x for x in registry["drafts"] if x.get("domain") == WORKSHOP_DOMAIN]
+    if (
+        environment != "test" or _registry_version(registry) != 2
+        or len(entries) != 1 or entries[0].get("repo") != WORKSHOP_REPO
+        or entries[0].get("deploymentEnvironments") != ["test"]
+        or _registered_repo_owner(registry, WORKSHOP_REPO) != "LynxPardelle"
+        or target_scope != dict(domain=WORKSHOP_DOMAIN, repo=WORKSHOP_REPO,
+                                tenantId=WORKSHOP_REPO, draftId=WORKSHOP_REPO)
+    ):
+        raise BootstrapError("workshop requires the reviewed test-only repository")
+    pair = _workshop_pair(scope_bytes, authz_bytes)
+    if pair not in (WORKSHOP_BEFORE, WORKSHOP_AFTER):
+        raise BootstrapError("workshop private baseline changed; review required")
+    contract, by_domain = _validated_scope_contract(scope_bytes)
+    rules = _parse_canonical_json_bytes(authz_bytes, "workshop authorization")
+    if not isinstance(rules, list) or any(
+        not isinstance(rule, dict) or not isinstance(rule.get("domains"), list)
+        or len(rule["domains"]) != 1 for rule in rules
+    ):
+        raise BootstrapError("invalid workshop baseline rules")
+    active = {_strict_domain(rule["domains"][0]) for rule in rules}
+    reserved = set(by_domain) - active
+    if (
+        len(reserved) != 1 or len(active) != len(rules) or active - set(by_domain)
+        or WORKSHOP_DOMAIN in reserved or reserved.intersection(x["domain"] for x in registry["drafts"])
+        or (WORKSHOP_DOMAIN in active) != (pair == WORKSHOP_AFTER)
+    ):
+        raise BootstrapError("unexpected workshop reservation or grant")
+    withdrawn = by_domain[next(iter(reserved))]
+    reserved_ids = {withdrawn[key] for key in ("repo", "tenantId", "draftId")}
+    if reserved_ids.intersection(entry["repo"] for entry in registry["drafts"]):
+        raise BootstrapError("workshop would reuse a withdrawn identity")
+
+    # Project only for the strict bijection check. The append-only input never
+    # loses the reserved scope, even transiently on disk or in the write plan.
+    def active_bytes(scopes):
+        return canonical_json_bytes({"version": 1, "scopes": [
+            item for item in scopes if item["domain"] not in reserved
+        ]})
+
+    checked, proposed_authz, mode = build_isolated_bundle(
+        scope_bytes=active_bytes(contract["scopes"]), authz_bytes=authz_bytes,
+        target_scope=target_scope, target_binding=target_binding,
+        expected_owner=expected_owner, environment="test",
+    )
+    if mode == "noop" and pair == WORKSHOP_AFTER:
+        return scope_bytes, authz_bytes, "noop"
+    if mode != "add" or pair != WORKSHOP_BEFORE:
+        raise BootstrapError("workshop operation changed")
+    scopes = sorted([*contract["scopes"], target_scope], key=lambda row: row["domain"])
+    proposed_scope = canonical_json_bytes({"version": 1, "scopes": scopes})
+    validate_append_only_scope_update(scope_bytes, proposed_scope)
+    if checked != active_bytes(scopes) or _workshop_pair(proposed_scope, proposed_authz) != WORKSHOP_AFTER:
+        raise BootstrapError("workshop candidate differs from the reviewed pair")
+    return proposed_scope, proposed_authz, "add"
+
+
 def build_recovery_bundle(
     *,
     incident: str,
@@ -2694,6 +2770,12 @@ def _isolated_command(args: argparse.Namespace, *, write: bool) -> dict[str, Any
             target_binding=bindings[0], expected_owner=account, environment=environment,
         )
         recovery_prior = {"versionId": previous_version, "sha256": sha256_hex(previous_scope)}
+    elif domain == WORKSHOP_DOMAIN:
+        scope_bytes, authz_bytes, mode = build_workshop_bundle(
+            registry=registry, scope_bytes=snapshots["scope"][1], authz_bytes=snapshots["authz"][1],
+            target_scope=selected[0], target_binding=bindings[0], expected_owner=account,
+            environment=environment,
+        )
     else:
         scope_bytes, authz_bytes, mode = build_isolated_bundle(
             scope_bytes=snapshots["scope"][1], authz_bytes=snapshots["authz"][1],
